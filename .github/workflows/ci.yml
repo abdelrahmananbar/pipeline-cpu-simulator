@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK 3
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev
+      - name: Build
+        run: make CFLAGS="-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -D_POSIX_C_SOURCE=200809L"
+      - name: Test
+        run: make test
+      - name: Test with sanitizers
+        run: |
+          gcc -std=c11 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
+            -Wall -Wextra -D_POSIX_C_SOURCE=200809L -Isrc tests/test_cpu.c src/cpu.c -o build/test_cpu_san
+          build/test_cpu_san
+      - name: Run the example programs
+        run: |
+          for p in programs/*.asm; do
+            echo "== $p"
+            build/cpu-sim-cli --quiet "$p" | tail -n 4
+          done
+      - name: A program that never stops is cut off
+        run: |
+          printf 'loop: J loop\n' > build/forever.asm
+          set +e
+          build/cpu-sim-cli --quiet build/forever.asm > /dev/null
+          test $? -eq 3
